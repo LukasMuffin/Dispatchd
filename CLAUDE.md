@@ -72,8 +72,7 @@ anything hard to reverse. Don't pick one and keep going:
 
 ### Open ADRs
 
-- ADR-003 Database migrations: Proposed
-- ADR-004 Data model and ingest API: Proposed
+- None
 
 ### Accepted ADRs
 
@@ -81,6 +80,10 @@ anything hard to reverse. Don't pick one and keep going:
 - ADR-002 Database access: Accepted (psycopg 3 async API, hand-written SQL). It also
   settles the worker's concurrency model as async (tasks in one event loop), so the
   worker semantics ADR builds on that rather than reopening it.
+- ADR-003 Database migrations: Accepted (plain numbered `.sql` files applied by our own
+  `dispatchd-migrate` runner, run by a one-off `migrate` compose service; forward-only)
+- ADR-004 Data model and ingest API: Accepted (`X-Tenant-ID` header until milestone 3;
+  every event fans out to all of the tenant's endpoints at ingest)
 
 ## Learning
 
