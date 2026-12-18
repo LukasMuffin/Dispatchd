@@ -33,8 +33,9 @@ uv sync                      # install deps
 uv run ruff check .          # lint
 uv run ruff format .         # format
 uv run mypy                  # type check (strict)
-uv run pytest                # tests
-docker compose up --build    # run Postgres + API + worker
+uv run pytest                # tests (need Postgres: docker compose up -d postgres)
+uv run dispatchd-migrate     # apply migrations (compose runs this automatically)
+docker compose up --build    # run Postgres, migrations, API + worker
 ```
 
 CI runs lint, format check, mypy, and pytest on every PR. All of them must pass.

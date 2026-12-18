@@ -15,6 +15,15 @@ services:
       timeout: 5s
       retries: 15
 
+  migrate:
+    build: .
+    command: ["dispatchd-migrate"]
+    environment:
+      DISPATCHD_DATABASE_URL: postgresql://dispatchd:dispatchd@postgres:5432/dispatchd
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build: .
     command: ["uvicorn", "dispatchd.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -23,8 +32,8 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
     build: .
@@ -32,8 +41,8 @@ services:
     environment:
       DISPATCHD_DATABASE_URL: postgresql://dispatchd:dispatchd@postgres:5432/dispatchd
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:
