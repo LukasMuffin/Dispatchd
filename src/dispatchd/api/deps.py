@@ -20,7 +20,10 @@ async def get_connection(request: Request) -> AsyncIterator[AsyncConnection[Tupl
         yield conn
 
 
-Connection = Annotated[AsyncConnection[TupleRow], Depends(get_connection)]
+# scope="function": FastAPI runs the code after `yield` (the commit) when the route
+# function returns, before the response is sent. With the default scope it would run
+# after the response, so a client could see 201/202 before the data is committed.
+Connection = Annotated[AsyncConnection[TupleRow], Depends(get_connection, scope="function")]
 
 
 def _unauthorized(detail: str) -> HTTPException:
