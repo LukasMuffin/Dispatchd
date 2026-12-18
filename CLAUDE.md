@@ -75,7 +75,7 @@ anything hard to reverse. Don't pick one and keep going:
 
 ### Open ADRs
 
-- ADR-005 Worker semantics: Proposed
+- None
 
 ### Accepted ADRs
 
@@ -87,6 +87,8 @@ anything hard to reverse. Don't pick one and keep going:
   `dispatchd-migrate` runner, run by a one-off `migrate` compose service; forward-only)
 - ADR-004 Data model and ingest API: Accepted (`X-Tenant-ID` header until milestone 3;
   every event fans out to all of the tenant's endpoints at ingest)
+- ADR-005 Worker semantics: Accepted (hold the row lock for the whole delivery, one
+  transaction and connection per in-flight delivery; polling only, no LISTEN/NOTIFY)
 
 ## Learning
 

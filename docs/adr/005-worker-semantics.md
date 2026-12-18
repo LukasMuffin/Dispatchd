@@ -1,6 +1,6 @@
 # ADR-005: Worker semantics
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-18)
 - **Date:** 2026-12-17
 
 ## Context
@@ -181,8 +181,61 @@ behaviour, not because they need a separate vote.
 
 ## Decision
 
-_Pending. The project owner will decide._
+- **Decision 1: Option A.** A worker holds the row lock for the whole delivery: it
+  claims a due row with `FOR UPDATE SKIP LOCKED`, makes the HTTP call, records the
+  result, and commits, all in one transaction.
+- **Decision 2: Option X.** Workers poll. When a claim finds nothing due, the worker
+  sleeps for `worker_poll_interval_seconds` and tries again.
+- Why Option A: it's the simplest model that's still correct. Ownership is just
+  "who holds the lock", so there are no extra columns, no stale-worker writes to
+  guard against, and a crashed worker's rows are claimable again the moment Postgres
+  sees its connection close.
+- Did not choose Option B because its lease columns, lease-expiry rules, and stale
+  write checks are more to build and test than milestone 1 needs. Its main benefit,
+  not holding a connection per in-flight delivery, only matters at a concurrency this
+  project hasn't reached. Moving to B later is an additive migration.
+- Did not choose Option C because heartbeats add a background task and constant
+  writes on the hottest table, on top of everything Option B needs.
+- Why Option X: one wake-up path is simpler to build and test, and ADR-001 already
+  accepted up to one poll interval of pickup latency on an idle queue.
+- Did not choose Option Y because it needs a dedicated connection per worker and a
+  second code path, while polling is still required to catch missed notifications.
 
 ## Consequences
 
-_To be written once a decision is made._
+- **No schema change.** The `deliveries` table from `001_initial.sql` is enough. There
+  are no lease columns.
+- **One transaction per delivery.** Each in-flight delivery runs as its own task
+  with its own connection and transaction, claiming one row at a time. Sharing one
+  transaction across a batch would let one slow endpoint hold every result in it.
+- **Concurrency equals connections.** The number of in-flight deliveries per worker
+  is capped by its pool size (`worker_concurrency`, default 20, replacing the
+  proposed default of 50). Two workers plus the API's pool of 10 stay well below
+  Postgres's default `max_connections` of 100.
+- **Hung workers are cut off by Postgres.** Worker connections set
+  `idle_in_transaction_session_timeout` (default 60 s), well above the 10 s HTTP
+  timeout, so a worker that stalls mid-delivery loses its session and its row is
+  rolled back and claimable again.
+- **At-least-once delivery.** If the HTTP call succeeds but the commit fails, or the
+  worker dies between the two, the delivery is sent again. Receivers dedupe on the
+  event ID (ADR-001).
+- **Long-ish transactions.** Each transaction lasts up to the HTTP timeout, which holds
+  back vacuum on `deliveries` for that long. That's acceptable at this scale. The
+  milestone 5 load test watches for bloat.
+- **Polling cost.** An idle worker runs one claim query per poll interval (default
+  1 s). After a claim finds work, the worker claims again straight away instead of
+  sleeping.
+- **The proposed defaults apply**, adjusted for Option A: the semaphore is replaced by
+  the pool-size cap above, and there is no lease length. HTTP timeouts, what counts
+  as success, what's recorded, graceful shutdown, no ordering guarantee, and the move
+  to `asyncio` stand as written.
+- **The claim query** (the owner's milestone 1 piece) selects one due `pending` row
+  with `FOR UPDATE SKIP LOCKED` inside the delivery's transaction.
+
+## Revisit when
+
+- The milestone 5 load test shows the worker is limited by database connections, or
+  `deliveries` bloats from long transactions. Option B is then an additive migration
+  (`locked_until`, `lease_id`).
+- Pickup latency on an idle queue matters more than one poll interval. Option Y can be
+  added on top of polling.
