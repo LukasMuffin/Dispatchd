@@ -75,7 +75,7 @@ anything hard to reverse. Don't pick one and keep going:
 
 ### Open ADRs
 
-- None
+- ADR-007 API keys and webhook signing: Proposed
 
 ### Accepted ADRs
 
