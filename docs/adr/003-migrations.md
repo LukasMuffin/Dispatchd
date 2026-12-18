@@ -1,6 +1,6 @@
 # ADR-003: Database migrations
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-17)
 - **Date:** 2026-10-13
 
 ## Context
@@ -141,8 +141,51 @@ start of the test session, so the tests exercise the same migrations as producti
 
 ## Decision
 
-_Pending. The project owner will decide._
+- **Tool: Option B.** Plain numbered `.sql` files, with our own small runner
+  (`dispatchd-migrate`) that writes, tracks, and applies migrations.
+- **When: Option 1.** A one-off `migrate` service in docker compose runs the
+  migrations and exits before `api` and `worker` start.
+- Why Option B: ADR-002 already chose hand-written SQL on psycopg, so plain SQL
+  migrations match the rest of the code. The runner needs no new dependency and
+  takes its own advisory lock, and tests can call it in-process.
+- Did not choose Alembic (Option A) because it would bring in SQLAlchemy, which
+  ADR-002 rejected. Without SQLAlchemy models there is no autogeneration, which is
+  Alembic's main advantage.
+- Did not choose dbmate (Option C) because `uv sync` can't install it, so developers,
+  CI, and the test suite would all need a separate binary.
+- Migrations are forward-only. A change is undone by writing a new migration.
+- Why Option 1: migrations run once, before anything that uses the schema starts, and
+  the same step carries over to a deploy as a release job. Did not choose Option 2
+  because the worker could start before the API has migrated, and every API replica
+  would try to migrate.
 
 ## Consequences
 
-_To be written once a decision is made._
+- Build `dispatchd-migrate` in `dispatchd.core`. It reads numbered files from
+  `src/dispatchd/core/migrations/`, takes a Postgres advisory lock, creates
+  `schema_migrations` if it's missing, and applies each pending file in its own
+  transaction, recording it in the same transaction. Tests cover an empty database,
+  a re-run with nothing pending, a failing migration (rolled back, later files not
+  applied), and two runners started at once.
+- An applied migration is never edited. Changes go in a new file. The
+  implementation PR decides whether the runner also stores a checksum to catch
+  edited files.
+- There are no downgrades. A bad migration is fixed with a new forward migration.
+- Statements that can't run in a transaction (`CREATE INDEX CONCURRENTLY`) aren't
+  supported at first. If they're needed later, for example dashboard indexes on
+  large tables in milestone 4, the runner needs a way for a file to opt out of the
+  transaction.
+- The migration files live inside the package, so the image that runs the API and
+  worker can also run the migrations.
+- `docker-compose.yml` gains a `migrate` service built from the same image. It
+  depends on `postgres` being healthy, and `api` and `worker` depend on `migrate`
+  with `condition: service_completed_successfully`.
+- Running the API or worker outside compose requires `uv run dispatchd-migrate`
+  first. Add it to the commands in `CLAUDE.md` and the README.
+- The test suite applies the migrations to a fresh database at the start of the
+  session by calling the runner, so tests exercise the same migrations as
+  production.
+- The API and worker never change the schema, so a deploy (milestone 5) can give
+  them a database role without DDL permissions.
+- The runner can be built now. The first migration (`001_initial.sql`) waits for
+  ADR-004 (data model) to be accepted.
