@@ -36,9 +36,11 @@ uv run mypy                  # type check (strict)
 uv run pytest                # tests (need Postgres: docker compose up -d postgres)
 uv run dispatchd-migrate     # apply migrations (compose runs this automatically)
 docker compose up --build    # run Postgres, migrations, API + worker
+scripts/smoke-test.sh        # end-to-end check of the compose stack (needs Docker)
 ```
 
-CI runs lint, format check, mypy, and pytest on every PR. All of them must pass.
+CI runs lint, format check, mypy, and pytest on every PR, plus a smoke test that
+builds the image and runs the compose stack end to end. All of them must pass.
 
 ## Conventions
 

@@ -41,6 +41,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 docker compose up -d postgres   # tests need a Postgres server
 uv run pytest
+scripts/smoke-test.sh           # builds and runs the compose stack end to end
 ```
 
 Each database test creates its own throwaway database. Tests use the server at
