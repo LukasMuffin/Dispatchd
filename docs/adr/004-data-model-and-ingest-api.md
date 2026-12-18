@@ -1,6 +1,6 @@
 # ADR-004: Data model and ingest API
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-17)
 - **Date:** 2026-10-13
 
 ## Context
@@ -142,8 +142,44 @@ Each tenant gets an API key when created. Requests send `Authorization: Bearer
 
 ## Decision
 
-_Pending. The project owner will decide._
+- **Decision 1: Option B.** Requests identify their tenant with an `X-Tenant-ID`
+  header until milestone 3. Routes are `POST /tenants`, `POST /endpoints`,
+  `GET /endpoints`, and `POST /events`.
+- **Decision 2: Option X.** An event goes to every endpoint the tenant has registered
+  when the event is accepted.
+- The proposed schema and API shape above are accepted as the starting point.
+- Why Option B: the URLs get their final shape now. In milestone 3 only the
+  dependency that resolves the tenant changes, from reading a header to checking an
+  API key, and no route or client URL changes.
+- Did not choose Option A because milestone 3 would either break every URL or leave
+  a redundant path segment that has to match the key.
+- Did not choose Option C because key format, hashing, and rotation belong with the
+  milestone 3 signing design, and building them now would make milestone 1 PRs
+  bigger.
+- Why Option X: it's the simplest fan-out, and milestone 1 is about getting
+  ingest-to-delivery working end to end. Event-type filtering can be added later
+  without breaking anything.
 
 ## Consequences
 
-_To be written once a decision is made._
+- The milestone 1 build is **not safe to deploy**. Anyone who knows or guesses a
+  tenant ID can act as that tenant, and `POST /tenants` is open. It stays
+  local-only until milestone 3.
+- One FastAPI dependency in `dispatchd.api` reads `X-Tenant-ID` and loads the
+  tenant. Every tenant-scoped route uses it, so milestone 3 replaces only this
+  dependency. A missing, malformed, or unknown tenant ID is rejected before the
+  route runs. The implementation PR picks the exact status codes.
+- Milestone 3 also has to decide who may call `POST /tenants` once keys exist.
+- Fan-out is a single `INSERT INTO deliveries ... SELECT ... FROM endpoints WHERE
+  tenant_id = ...` in the same transaction as the event insert (ADR-001). An event
+  for a tenant with no endpoints is still accepted and stored, with no deliveries.
+- Events keep their `type`, so filtering can be added later as an additive change: a
+  nullable `endpoints.event_types` column where null means all types, plus an
+  optional API field. Existing endpoints and clients keep working.
+- Until then, receivers get every event type and filter on their side.
+- The first migration (`001_initial.sql`, ADR-003) can now be written from the
+  schema above. Lease columns on `deliveries` aren't in it. They come in a later
+  migration once the worker semantics ADR is accepted.
+- Small details are left to the implementation PRs and listed under "Decisions
+  made" there: the exact payload size limit (around 256 KB), URL validation beyond
+  `http`/`https`, and response field names.
