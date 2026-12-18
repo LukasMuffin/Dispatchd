@@ -1,11 +1,17 @@
 import os
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 import psycopg
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+
+from dispatchd.api.app import create_app
+from dispatchd.core.config import Settings
+from dispatchd.core.migrate import migrate
 
 # A Postgres server the tests may create and drop databases on. Each test that needs
 # a database gets a fresh, uniquely named one and drops it afterwards.
@@ -38,3 +44,22 @@ async def empty_database() -> AsyncIterator[str]:
             await admin.execute(
                 sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name))
             )
+
+
+@pytest.fixture
+async def migrated_database(empty_database: str) -> str:
+    """A fresh database with every packaged migration applied."""
+    await migrate(empty_database)
+    return empty_database
+
+
+@pytest.fixture
+def app(migrated_database: str) -> FastAPI:
+    return create_app(Settings(database_url=migrated_database))
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    """A client for the API, with its lifespan (and connection pool) running."""
+    with TestClient(app) as client:
+        yield client

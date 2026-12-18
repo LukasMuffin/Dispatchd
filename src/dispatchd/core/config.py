@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="DISPATCHD_")
 
     database_url: str = "postgresql://dispatchd:dispatchd@localhost:5432/dispatchd"
+    database_pool_max_size: int = 10
     log_level: str = "INFO"
     worker_poll_interval_seconds: float = 1.0
 
