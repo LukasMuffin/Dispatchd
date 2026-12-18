@@ -46,3 +46,13 @@ jobs:
 
       - name: Test
         run: uv run pytest
+
+  # Builds the image and runs the whole stack the way `docker compose up` does:
+  # Postgres, then migrations, then the API and worker.
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Smoke test the Docker Compose stack
+        run: scripts/smoke-test.sh
