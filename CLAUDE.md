@@ -72,7 +72,7 @@ anything hard to reverse. Don't pick one and keep going:
 
 ### Open ADRs
 
-- None
+- ADR-005 Worker semantics: Proposed
 
 ### Accepted ADRs
 
