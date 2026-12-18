@@ -75,7 +75,7 @@ anything hard to reverse. Don't pick one and keep going:
 
 ### Open ADRs
 
-- None
+- ADR-006 Retries, dead letters and idempotency: Proposed
 
 ### Accepted ADRs
 
